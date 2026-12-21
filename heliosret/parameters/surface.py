@@ -45,15 +45,3 @@ def check_cutoff(cutoff):
     """ checks a fixed shortwave break wavelength in microns """
     if cutoff is not None and not 0. < float(cutoff) < np.inf:
         raise ValueError("sw_cutoff_um must be positive and finite")
-
-
-class ModelValues(dict):
-    """ keeps old lookup names readable while exposing only current keys """
-
-    def __missing__(self, name):
-        if name in SURFACE_ALIASES:
-            return self[SURFACE_ALIASES[name]]
-        raise KeyError(name)
-
-    def get(self, name, default=None):
-        return super().get(SURFACE_ALIASES.get(name, name), default)

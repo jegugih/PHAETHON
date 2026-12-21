@@ -8,7 +8,7 @@ import numpy as np
 import heliosret as hr
 from tests.test_multiplanet import PlanetFixture
 from heliosret.inference.sampler import PosteriorSampler
-from heliosret.retrieval import make_retrieval
+from heliosret.io.descriptions import make_retrieval
 
 
 def make_transit(groups=("NRS1",), error=2.):
@@ -104,7 +104,7 @@ class ParameterTests(PlanetFixture):
 
     def test_invalid_model_albedo_and_named_companion(self):
         gas = self.make_atmosphere(T_iso=800., log_x_CO=-3.)
-        rock = hr.BareRock(**self.opts, A_s=.3)
+        rock = hr.BareRock(**self.opts, A_sw=.3)
         with patch.object(gas, "make_forward", return_value=Mock(return_value=None)):
             with hr.Retrieval(models={"hot": gas, "cold": rock}, data=self.data) as fit:
                 self.assertIsNone(fit.calculate_bond_albedo({}))
@@ -146,15 +146,17 @@ class ParameterTests(PlanetFixture):
             with self.assertRaisesRegex(ValueError, "unknown planet"):
                 fit.calculate_model(theta, planet="missing")
 
-    def test_legacy_script(self):
-        data = hr.JointTransit(make_transit(), make_transit(), [-.1])
-        with hr.Retrieval(hr.BareRock(Rp_Rs=.02), data) as fit:
-            fit.add_uniform_prior("depth_c_ppm", 300., 500.)
+    def test_restore_saved_depth_coordinate(self):
+        data = hr.MultiplanetTransit(make_transit(), make_transit(), [-.1])
+        saved = dict(model=hr.BareRock(Rp_Rs=.02).get_description(), data=[data.get_description()],
+                     priors={"depth_c_ppm": ["uniform", 300., 500.]}, values={},
+                     composition=None, nonconverged="reject")
+        with make_retrieval(saved) as fit:
             fit.check()
             np.testing.assert_allclose(fit.calculate_model(fit.find_prior_medians()).transit, 400.)
-            with make_retrieval(fit.get_description()) as restored:
-                self.assertAlmostEqual(restored.calculate_loglike({"depth_c_ppm": 398.}),
-                                       data.calculate_loglike([400., 398.]))
+            self.assertEqual(fit.get_description(), saved)
+            self.assertAlmostEqual(fit.calculate_loglike({"depth_c_ppm": 398.}),
+                                   data.calculate_loglike([400., 398.]))
 
 
 class FailureTests(unittest.TestCase):

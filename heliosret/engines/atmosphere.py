@@ -5,19 +5,21 @@ import sys
 import tempfile
 import time
 
-from .. import HELIOS_DIR, species
-from ..chemistry import heat_capacity
-from ..gpu import InContext, make_own_context, share_primary_context
-from ..parameters import COMPOSITIONS, PROFILE_TYPES
-from ..warm_start import WarmStarts
+from ..chemistry import heat_capacity, species
+from ..io.paths import HELIOS_DIR
+from ..io.stellar import get_stellar_grid
 from ..parameters.composition import CLR_X_MIN
-from .prediction import Model
-from .resources import TransmissionBackend, make_backend_key
-from .radiation import F_DAYSIDE, KAPPA, R_SUN_M, get_stellar_grid
+from ..parameters.definitions import COMPOSITIONS, PROFILE_TYPES
 from .climate import ClimateColumn
-from .profiles import PrescribedProfiles
+from .constants import R_SUN_M
 from .emission import Emission
-from .transmission import AEROSOLS, SUB_SHELLS, TOP_PRESSURE_BAR, TRANSIT_RANGE_MARGIN, Transmission
+from .gpu import InContext, make_own_context, share_primary_context
+from .prediction import Model
+from .profiles import PrescribedProfiles
+from .redistribution import F_DAYSIDE
+from .resources import TransmissionBackend, make_backend_key
+from .transmission import Transmission
+from .warm_start import WarmStarts
 
 
 class Forward(ClimateColumn, PrescribedProfiles, Emission, Transmission):
@@ -35,7 +37,7 @@ class Forward(ClimateColumn, PrescribedProfiles, Emission, Transmission):
         star:         (file, dataset) on the grid of opacity_dir
         helios:       HELIOS options for every run (planet parameters: radius_planet [R_Jup], radius_star [R_Sun],
                       temperature_star, orbital_distance [AU], surface_gravity [cgs]; solver settings)
-        eclipse, transit: data.Dataset
+        eclipse, transit: Dataset
         emission:     "iterative" (TOA flux of the iterative run) or "post" (post-processing pass, needs post)
         post:         dict(opacity_dir, star_dataset[, star_file]) for emission "post"
         post_options: HELIOS options of the post-processing pass (e.g. wavelength_range=(lower, upper) [um])
@@ -66,11 +68,11 @@ class Forward(ClimateColumn, PrescribedProfiles, Emission, Transmission):
                       limbs' own profile with the parameters of a dayside profile of that type plus "_limb" (T_iso_limb,
                       ...). Without eclipse data no dayside model is run
         contamination: dict(table=<star_tool/contamination_table.py table>): unocculted spots and faculae on the
-                      band transit depths (heliosret.contamination); parameters f_spot, dT_spot, f_fac, dT_fac (spot and
+                      band transit depths (heliosret.observations.contamination); parameters f_spot, dT_spot, f_fac, dT_fac (spot and
                       facula temperatures T_eff + dT; absent: 0)
         kappa:        the adiabatic coefficient R / c_p of the dayside's convective layers (c_p the molar heat capacity
                       of the mixture, R the gas constant): "temperature" (c_p(T) of the NIST-JANAF tables,
-                      heliosret.heat_capacity, given to HELIOS as a kappa file), "constant" (the gases' values near
+                      heliosret.chemistry.heat_capacity, given to HELIOS as a kappa file), "constant" (the gases' values near
                       300 K, KAPPA; the runs before 2026-12-15) or a number
         toa_ratio:    the TOA pressure is at most this fraction of the BOA pressure
         layers_per_decade: number of layers = max(min_layers, ceil(this x log10(p_BOA / p_TOA))); default: HELIOS's
@@ -79,9 +81,9 @@ class Forward(ClimateColumn, PrescribedProfiles, Emission, Transmission):
                       energy budget correction: int F_* dlambda = sigma T_star^4 on the iterative grid); "none"
         gpu_context:  "own": pycuda in its own CUDA context, current only during HELIOS calls (self.helios is a proxy
                       that pushes it), other CUDA libraries in the process on the primary context; "primary": all
-                      share the primary context (heliosret.gpu); one choice per process
+                      share the primary context (heliosret.engines.gpu); one choice per process
         warm_start:   start each RCE dayside run from the converged profile of the earlier run nearest in the HELIOS
-                      inputs (heliosret.warm_start; default True, or a dict of WarmStarts settings; False: every run
+                      inputs (heliosret.engines.warm_start; default True, or a dict of WarmStarts settings; False: every run
                       cold).
                       The eclipse depths then depend on the earlier calls, within the convergence criterion (< 0.02 ppm
                       for L 98-59 c)
@@ -121,10 +123,12 @@ class Forward(ClimateColumn, PrescribedProfiles, Emission, Transmission):
         if not (kappa in ("temperature", "constant") or isinstance(kappa, (int, float))
                 or (composition == "equilibrium" and kappa in ("chemistry", "chemistry_equilibrium", "chemistry_ledoux"))):
             raise ValueError("kappa must be 'temperature', 'constant' or a number")
-        known = {"temperature": heat_capacity.list_gases(), "constant": KAPPA}.get(kappa, self.gases)
-        if any(g not in known for g in self.gases):
-            raise ValueError("no heat capacity for {}: give kappa as a number".format(
-                [g for g in self.gases if g not in known]))
+        # Constant and chemistry-derived heat capacities need no temperature table.
+        if kappa in ("temperature", "constant"):
+            known = heat_capacity.list_gases() if kappa == "temperature" else heat_capacity.KAPPA
+            missing = [gas for gas in self.gases if gas not in known]
+            if missing:
+                raise ValueError(f"no heat capacity for {missing}: give kappa as a number")
         self.settings = dict(planet="manual", planet_type="rocky")
         self.settings.update(helios)
         missing = [k for k in ("radius_planet", "radius_star", "temperature_star", "orbital_distance",
@@ -171,7 +175,7 @@ class Forward(ClimateColumn, PrescribedProfiles, Emission, Transmission):
         if contamination is not None:
             if transit is None:
                 raise ValueError("contamination needs transit data")
-            from heliosret.contamination import StellarContamination
+            from ..observations.contamination import StellarContamination
             self.contamination = StellarContamination(contamination["table"], transit)
 
         if transmission and transmission.get("post_only"):

@@ -3,10 +3,11 @@ import traceback
 
 import numpy as np
 
-from .errors import ModelFailure, NUMERICAL_ERRORS
-from ..parameters import AEROSOL_PARAMETERS, PROFILE_TYPES, COUPLED_LIMBS as TRANSIT_TEMPERATURE
 from ..parameters.composition import COVERAGE_SECTORS, convert_fractions_to_mixing_ratios
-from .radiation import R_JUP_M, calculate_temperature_scale
+from ..parameters.definitions import AEROSOL_PARAMETERS, PROFILE_TYPES, COUPLED_LIMBS
+from .constants import R_JUP_M
+from .errors import ModelFailure, NUMERICAL_ERRORS
+from .redistribution import calculate_temperature_scale
 
 
 AEROSOLS = tuple(AEROSOL_PARAMETERS)
@@ -28,9 +29,9 @@ class Transmission:
             return
         if self.composition == "equilibrium" and temperature != "dayside":
             raise ValueError("equilibrium transmission requires the unscaled column or a prescribed limb")
-        if not (temperature in TRANSIT_TEMPERATURE or isinstance(temperature, (int, float))):
+        if not (temperature in COUPLED_LIMBS or isinstance(temperature, (int, float))):
             raise ValueError("transmission temperature must be one of {}, a number or dict(type=...)".format(
-                TRANSIT_TEMPERATURE))
+                COUPLED_LIMBS))
         if temperature in ("terminator", "global") and self.profile["type"] != "rce":
             raise ValueError("transmission temperature '{}' scales the RCE dayside with Koll's f: with a prescribed "
                              "dayside use dayside, free, a number or a decoupled limb profile".format(temperature))

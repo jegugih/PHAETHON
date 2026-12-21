@@ -1,1 +1,1 @@
-"""Persistence and compatibility for retrieval files."""
+""" input grids, model descriptions, checkpoints and posterior archives """

@@ -10,7 +10,8 @@ model wavelengths if the table says so, as sphinx_interp). """
 import numpy as np
 import h5py
 
-H_CGS, C_CGS, K_B_CGS = 6.62607015e-27, 2.99792458e10, 1.380649e-16
+from ..engines.constants import C_CGS, H_CGS, K_B_CGS
+
 NODE_TOLERANCE = 1e-12          # the table's temperature range, widened by this (in its interpolation variable)
 
 

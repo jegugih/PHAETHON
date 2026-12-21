@@ -3,7 +3,7 @@ import atexit
 import json
 from pathlib import Path
 
-from .. import HELIOS_DIR
+from ..io.paths import HELIOS_DIR
 from ..io.tables import get_file_version
 
 _forwards = []                  # the engines made here and not closed yet (kept: their GPU arrays must be freed

@@ -9,11 +9,12 @@ import numpy as np
 from scipy.stats import multivariate_normal
 
 import heliosret as hr
-from heliosret.composition import composition_columns
+from heliosret.inference.execution import try_forward
+from heliosret.parameters.composition import composition_columns
 from heliosret.engines.atmosphere import Forward
-from heliosret.equilibrium import normalize_profiles
-from heliosret.retrieval import make_retrieval
-from heliosret.warm_start import convert_run_options_to_vector
+from heliosret.chemistry.equilibrium import normalize_profiles
+from heliosret.io.descriptions import make_retrieval
+from heliosret.engines.warm_start import convert_run_options_to_vector
 
 
 def make_dataset(depths, errors, group):
@@ -302,13 +303,15 @@ class MultiplanetTests(PlanetFixture):
             fit.fix("inner_T_iso", 800.)
             fit.check()
             starts = fit.forward.warm_starts
-            fit._try_forward(False)
+            try_forward(fit, False)
             self.assertEqual(fit.forward.warm_starts, starts)
             theta = fit.find_prior_medians()
             prediction = fit.calculate_model(theta)
             expected = np.array([9992., 10008., 390., 410.])
             np.testing.assert_allclose(prediction.transit, expected)
             np.testing.assert_allclose(prediction.companion.transit, expected[2:])
+            # Attributes of one planet have no implicit meaning for the pair.
+            self.assertFalse(hasattr(fit.forward, "received"))
             self.assertEqual(fit.forward.primary.received["log_x_CO"], -2.)
             self.assertEqual(fit.forward.companion.received["log_x_CO"], -5.)
             self.assertAlmostEqual(fit.calculate_loglike(theta), self.data.calculate_loglike(expected))
@@ -382,7 +385,7 @@ class MultiplanetTests(PlanetFixture):
             fit.check()
 
     def test_tuning_and_reference_for_either_planet(self):
-        from heliosret.tuning import list_candidates, make_candidate
+        from heliosret.inference.tuning import list_candidates, make_candidate
 
         rock = hr.BareRock(Rp_Rs=.02)
         gas = self.make_atmosphere(T_iso=800., log_x_CO=-3.)

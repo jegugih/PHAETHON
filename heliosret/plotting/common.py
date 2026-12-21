@@ -1,6 +1,7 @@
 """Figure styles, weighted summaries and output shared by the posterior plots."""
 import numpy as np
-from ..reweighting import calculate_weighted_quantiles
+
+from ..inference.reweighting import calculate_weighted_quantiles
 
 # Paul Tol's colors (colorblind-safe, also against the gold of the eclipse data): one per overlaid run
 RUN_COLORS = ("#004488", "#BB5566", "#117733", "#66CCEE")

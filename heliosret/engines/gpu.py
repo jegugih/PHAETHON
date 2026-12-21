@@ -26,7 +26,7 @@ def _get_installed(primary):
         return None
     if getattr(module, "primary", None) is not primary:
         raise RuntimeError("pycuda.autoinit is already set up differently: create every Forward with the same "
-                           "gpu_context, and import heliosret.forward before helios_api")
+                           "gpu_context, and let PHAETHON initialize CUDA before importing helios_api")
     return module
 
 

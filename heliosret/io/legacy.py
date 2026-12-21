@@ -2,7 +2,7 @@
 import numpy as np
 
 from ..engines.bare_rock import PPM_PER_FRACTION
-from ..models import BareRock
+from ..models.bare_rock import BareRock
 
 LEGACY_DEPTH = "depth_c_ppm"   # original companion coordinate [ppm]
 

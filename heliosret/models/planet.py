@@ -2,13 +2,14 @@
 import os
 import numpy as np
 import h5py
-from .. import HELIOS_DIR
-from ..data import Dataset
-from ..parameters.resolution import get_value, resolve_fixed
-from ..parameters.surface import ModelValues, SURFACE_ALIASES, check_cutoff, resolve_surface_values
-from ..stellar import resolve_path, find_star_dataset
+
 from ..engines.resources import close_forward
-from .configuration import OPACITY_DIR, MAX_SPECTRA_ENGINES, SPECTRUM_RANGE_UM, make_band_dataset
+from ..io.paths import HELIOS_DIR, resolve_path
+from ..io.stellar import find_star_dataset
+from ..observations.dataset import Dataset, make_band_dataset
+from ..parameters.resolution import get_value, resolve_fixed
+from ..parameters.surface import SURFACE_ALIASES, check_cutoff, resolve_surface_values
+from .configuration import OPACITY_DIR, MAX_SPECTRA_ENGINES, SPECTRUM_RANGE_UM
 
 
 class Planet:
@@ -35,15 +36,10 @@ class Planet:
         check_cutoff(sw_cutoff_um)
         self.sw_cutoff_um = None if sw_cutoff_um is None else float(sw_cutoff_um)
 
-    @property
-    def albedo_cutoff_um(self):
-        """ previous name of the shortwave break wavelength """
-        return self.sw_cutoff_um
-
     def _set_values(self, values, defaults):
         """ keeps the given parameter values (None: not given) over the defaults; refuses unknown names """
         explicit = {name: float(value) for name, value in values.items() if value is not None}
-        self.values = ModelValues(resolve_fixed(defaults, overrides=explicit))
+        self.values = resolve_fixed(defaults, overrides=explicit)
         unknown = [name for name in self.values if name not in self.list_parameters()]
         if unknown:
             raise ValueError("unknown parameter(s) {}; the parameters of this model: {}".format(

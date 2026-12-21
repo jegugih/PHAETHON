@@ -33,3 +33,9 @@ class HeliosPool:
         """ closes the pool and waits for its workers """
         self._pool.close()
         self._pool.join()
+
+
+def make_sampler(description):
+    """ returns the PosteriorSampler of a Retrieval description (the builder of HeliosPool workers) """
+    from ..io.descriptions import make_retrieval
+    return make_retrieval(description).sampler

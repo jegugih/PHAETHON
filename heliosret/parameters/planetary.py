@@ -3,8 +3,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
-from .resolution import check_alternatives
 from ..io.legacy import LEGACY_DEPTH, LegacyTransit
+from .resolution import check_alternatives
 
 DEFAULT_NAMES = ("b", "c")            # planet selectors for earlier retrievals
 DEFAULT_PREFIXES = ("", "c_")         # parameter prefixes for earlier retrievals
@@ -56,11 +56,6 @@ class ParameterMap:
                 index, local = route
                 parameters[index][local] = value
         return parameters
-
-
-def split_parameters(values, prefixes):
-    """ separates the planet parameters for older callers """
-    return ParameterMap(prefixes).split(values)
 
 
 class PlanetSystem:
@@ -147,7 +142,7 @@ class PlanetParameters:
 
     def make_forward(self, eclipse, transit, *, transmission_backend=None):
         """ builds the planet's engine without any parameters of the other planet """
-        from ..models import Atmosphere
+        from ..models.atmosphere import Atmosphere
         backend = {}
         if type(self.model) is Atmosphere and self.model.forward_class is None and transmission_backend is not None:
             backend["transmission_backend"] = transmission_backend

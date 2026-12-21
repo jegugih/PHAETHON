@@ -2,18 +2,17 @@
 import unittest
 from unittest.mock import patch
 
-from heliosret import forward, parameters
+import heliosret as hr
 from heliosret.engines.atmosphere import Forward
-from heliosret.engines.bare_rock import BareRockForward
 
 
 class EngineTests(unittest.TestCase):
-    def test_compatibility(self):
-        self.assertIs(forward.Forward, Forward)
-        self.assertIs(forward.BareRockForward, BareRockForward)
-        self.assertIs(forward.PROFILE_TYPES, parameters.PROFILE_TYPES)
-        self.assertIs(forward.AEROSOL_PARAMETERS, parameters.AEROSOL_PARAMETERS)
-        self.assertIs(forward.TRANSIT_TEMPERATURE, parameters.COUPLED_LIMBS)
+    def test_package_interface(self):
+        expected = {"Atmosphere", "BareRock", "Band", "Dataset", "MultiplanetTransit",
+                    "Retrieval", "Posterior", "load_posterior", "run_reweighting"}
+        self.assertEqual(set(hr.__all__), expected)
+        for name in expected:
+            self.assertTrue(callable(getattr(hr, name)), name)
 
     def test_clr_floor_with_and_without_a_derived_component(self):
         engine = object.__new__(Forward)
@@ -27,7 +26,7 @@ class EngineTests(unittest.TestCase):
 class CompositionTests(unittest.TestCase):
     def test_single_and_batch_agree(self):
         import numpy as np
-        from heliosret.composition import composition_columns
+        from heliosret.parameters.composition import composition_columns
 
         gases = ["N2", "CO2", "H2O"]
         for mode, values in [
@@ -47,7 +46,7 @@ class CompositionTests(unittest.TestCase):
                         self.assertAlmostEqual(v, np.broadcast_to(columns[g], (2,))[i])
 
     def test_single_gas_and_invalid_fill(self):
-        from heliosret.composition import composition_columns
+        from heliosret.parameters.composition import composition_columns
         x, total, valid, _ = composition_columns(["N2"], "dirichlet", {"log_p_surf": 2})
         self.assertEqual((x, total, valid), ({"N2": 1.}, 100., True))
         self.assertFalse(composition_columns(["N2", "CO2"], "vmr", {"log_p_surf": 0, "log_x_CO2": 0}, "N2")[2])
@@ -57,7 +56,7 @@ class InferenceTests(unittest.TestCase):
     def test_likelihood_and_convergence_policy(self):
         from unittest.mock import Mock
         from types import SimpleNamespace
-        from heliosret.retrieval import PosteriorSampler
+        from heliosret.inference.sampler import PosteriorSampler
         from heliosret.inference.likelihood import accepts_climate
         import numpy as np
 
@@ -77,7 +76,7 @@ class InferenceTests(unittest.TestCase):
         self.assertEqual(sampler.calculate_loglike({})[0], -np.inf)
 
     def test_invalid_prior_parameters(self):
-        from heliosret.retrieval import make_distribution
+        from heliosret.inference.priors import make_distribution
         for prior in [(), ("normal", 0, 0), ("truncnorm", 0, -1, 0, 2),
                       ("beta", 0, 2), ("uniform", 2, 1), ("normal", 1)]:
             with self.subTest(prior=prior), self.assertRaises(ValueError):
@@ -87,15 +86,15 @@ class InferenceTests(unittest.TestCase):
         from tempfile import TemporaryDirectory
         from unittest.mock import Mock
         from heliosret import load_posterior
-        from heliosret.retrieval import PosteriorSampler
+        from heliosret.inference.sampler import PosteriorSampler
         import numpy as np
 
         run = Mock(log_z=-4., n_like=10, n_eff=2, wall_time=.1)
-        run.posterior.return_value = ({"A_s": np.array([.1, .2])}, np.log([.3, .7]), np.array([-3., -2.]),
+        run.posterior.return_value = ({"A_sw": np.array([.1, .2])}, np.log([.3, .7]), np.array([-3., -2.]),
                                       np.array([(300.,), (310.,)], dtype=[("T_surface", float)]))
         with TemporaryDirectory() as directory:
             path = directory + "/run_posterior.npz"
-            PosteriorSampler({"A_s": ("uniform", 0, 1)}, log_prior_acceptance=-1.).save(run, path)
+            PosteriorSampler({"A_sw": ("uniform", 0, 1)}, log_prior_acceptance=-1.).save(run, path)
             posterior = load_posterior(path)
             self.assertEqual(posterior.log_z, -3.)
             self.assertEqual(posterior.blobs["T_surface"][0], 300.)
@@ -107,7 +106,8 @@ class InferenceTests(unittest.TestCase):
 class ResourceTests(unittest.TestCase):
     def test_bounded_spectra_engines_and_context_cleanup(self):
         from unittest.mock import Mock
-        from heliosret.models import Planet, register_forward
+        from heliosret.models.planet import Planet
+        from heliosret.engines.resources import register_forward
 
         planet = Planet()
         planet._spectra_forwards = {}
@@ -175,7 +175,7 @@ class BandTableTests(unittest.TestCase):
         import numpy as np
         from tempfile import TemporaryDirectory
         from heliosret import Dataset, BareRock
-        from heliosret.models import make_model
+        from heliosret.io.descriptions import make_model
 
         with TemporaryDirectory() as directory:
             path = directory + "/star.h5"
@@ -188,14 +188,14 @@ class BandTableTests(unittest.TestCase):
                 f["wavelength width of bins"] = np.gradient(lam) * 1e-4
             data = Dataset.from_bins("eclipse", [2., 4., 9.], [3., 6., 12.], [0.] * 3, [1.] * 3)
             for cutoff in (None, 5.):
-                planet = BareRock(path, 3300., .04, a_Rs=20., opacity_dir=directory, albedo_cutoff_um=cutoff)
+                planet = BareRock(path, 3300., .04, a_Rs=20., opacity_dir=directory, sw_cutoff_um=cutoff)
                 self.assertNotIn("band_table", planet.get_description()["arguments"])
                 direct = planet.make_forward(data)
                 tabulated = make_model(planet.copy(band_table=(10, 1100, .1)).get_description())
                 self.assertIsNone(planet.make_reference())
                 self.assertEqual(tabulated.make_reference().get_description(), planet.get_description())
                 fast = tabulated.make_forward(data)
-                for theta in (dict(A_s=.2), dict(A_s=.8, T_eff=3400., f_beam=.25)):
+                for theta in (dict(A_sw=.2), dict(A_sw=.8, T_eff=3400., f_beam=.25)):
                     expected = direct(theta)
                     np.testing.assert_allclose(fast(theta).eclipse, expected.eclipse, rtol=2e-6)
                     np.testing.assert_allclose(fast(theta, keep=True).eclipse, expected.eclipse, rtol=1e-13)
@@ -209,7 +209,7 @@ class ValidationTests(unittest.TestCase):
         import numpy as np
         from types import SimpleNamespace
         from heliosret import Posterior
-        from heliosret.reweighting import draw_posterior_indices, make_reweighting_key
+        from heliosret.inference.reweighting import draw_posterior_indices, make_reweighting_key
 
         class Reference:
             @property
@@ -224,7 +224,7 @@ class ValidationTests(unittest.TestCase):
         indices = draw_posterior_indices(post.log_w, 4, 1)
         key = make_reweighting_key(reference, post.theta[indices], post.log_l[indices])
         saved = SimpleNamespace(key=key, indices=indices, names=post.names, log_z=post.log_z)
-        with patch("heliosret.posterior.os.path.exists", return_value=True), \
-             patch("heliosret.posterior.load_reweighting", return_value=saved) as read:
+        with patch("heliosret.diagnostics.validation.os.path.exists", return_value=True), \
+             patch("heliosret.diagnostics.validation.load_reweighting", return_value=saved) as read:
             self.assertIs(post.validate(4, seed=1, reference=reference, verbose=False), saved)
             read.assert_called_once()

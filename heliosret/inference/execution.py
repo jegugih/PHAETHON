@@ -1,10 +1,12 @@
 """ tuning, checkpoint management and sampling """
 import json
 import os
-from .sampler import PosteriorSampler
-from .workers import HeliosPool
-from ..io.archive import convert_to_json, get_comparable_setup
+
 from ..engines.errors import NUMERICAL_ERRORS
+from ..io.archive import claim_checkpoints, convert_to_json, get_comparable_setup, load_posterior
+from . import tuning
+from .sampler import PosteriorSampler
+from .workers import HeliosPool, make_sampler
 
 
 N_LIVE = 1000                   # nautilus live points
@@ -12,7 +14,6 @@ N_LIVE = 1000                   # nautilus live points
 
 def tune(retrieval, path, resume=True, verbose=True, **options):
     """ selects numerical settings from the pilot run or its saved result """
-    from . import tuning as tuning_module
     if not any(planet.model.gases for planet in retrieval.list_planets()):
         if verbose:
             print("tuning: a bare rock is analytic, there is nothing to tune", flush=True)
@@ -20,36 +21,34 @@ def tune(retrieval, path, resume=True, verbose=True, **options):
     retrieval.check()
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     setup = json.loads(json.dumps(retrieval.get_description(), default=convert_to_json))
-    tuning = tuning_module.read_tuning(path) if resume else None
-    if tuning is not None and get_comparable_setup(setup) not in (
-            get_comparable_setup(tuning["setup"]), get_comparable_setup(tuning["tuned_setup"])):
+    result = tuning.read_tuning(path) if resume else None
+    if result is not None and get_comparable_setup(setup) not in (
+            get_comparable_setup(result["setup"]), get_comparable_setup(result["tuned_setup"])):
         raise ValueError("{0}_tuning.json holds the tuning of another set-up: choose another path, or tune with "
                          "resume=False".format(path))
-    if tuning is None:
-        tuning = tuning_module.tune_settings(retrieval, path, resume=resume, verbose=verbose, **options)
-        chosen = tuning["candidates"][tuning["chosen"]]
-        tuned = tuning_module.make_candidate(retrieval, chosen["changes"])
-        tuning.update(setup=setup, tuned_setup=tuned.get_description())
+    if result is None:
+        result = tuning.tune_settings(retrieval, path, resume=resume, verbose=verbose, **options)
+        chosen = result["candidates"][result["chosen"]]
+        tuned = tuning.make_candidate(retrieval, chosen["changes"])
+        result.update(setup=setup, tuned_setup=tuned.get_description())
         with open(path + "_tuning.json.tmp", "w") as file:
-            json.dump(tuning, file, default=convert_to_json)
+            json.dump(result, file, default=convert_to_json)
         os.replace(path + "_tuning.json.tmp", path + "_tuning.json")
-        tuning = tuning_module.read_tuning(path)
-    if get_comparable_setup(setup) != get_comparable_setup(tuning["tuned_setup"]):
-        chosen = tuning["candidates"][tuning["chosen"]]
+        result = tuning.read_tuning(path)
+    if get_comparable_setup(setup) != get_comparable_setup(result["tuned_setup"]):
+        chosen = result["candidates"][result["chosen"]]
         retrieval._drop_engine()
-        tuned = tuning_module.make_candidate(retrieval, chosen["changes"])
+        tuned = tuning.make_candidate(retrieval, chosen["changes"])
         retrieval.system.models = list(tuned.system.models)
         retrieval.nonconverged = chosen["nonconverged"]
     if verbose:
-        print(tuning_module.format_tuning(tuning), flush=True)
-    return tuning
+        print(tuning.format_tuning(result), flush=True)
+    return result
 
 
 def run(retrieval, path, n_live=N_LIVE, seed=None, n_processes=1, resume=True, verbose=True, config=None, tune=False,
         validate=False, **run_options):
     """ samples the posterior with nautilus and returns the Posterior """
-    from ..posterior import load_posterior
-    from ..retrieval import make_sampler
     retrieval.check()
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     if tune:
@@ -59,7 +58,7 @@ def run(retrieval, path, n_live=N_LIVE, seed=None, n_processes=1, resume=True, v
     if verbose:
         print(retrieval.get_summary(), flush=True)
     description = retrieval.get_description()
-    retrieval._claim_checkpoints(path, description, resume)
+    claim_checkpoints(path, description, resume)
     log_prior_acceptance = retrieval.log_prior_acceptance
     if n_processes > 1:
         eclipse, transit = retrieval.eclipse, retrieval.transit
@@ -72,7 +71,7 @@ def run(retrieval, path, n_live=N_LIVE, seed=None, n_processes=1, resume=True, v
         pool, sampler = None, retrieval.sampler
         # the parameters and stage of the call under way, to find a call that hangs
         retrieval.forward.trace_path = path + ".current.json"
-        retrieval._try_forward(verbose)
+        try_forward(retrieval, verbose)
     try:
         nautilus_sampler = sampler.sample(path + ".h5", n_live=n_live, pool=pool, seed=seed, resume=resume,
                                           verbose=verbose, **run_options)

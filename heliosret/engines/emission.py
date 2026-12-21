@@ -1,6 +1,8 @@
 """ thermal emission, reflected light and Bond albedo """
 import numpy as np
-from .radiation import SIGMA_CGS, planck_ratio
+
+from .constants import SIGMA_CGS
+from .radiation import planck_ratio
 
 
 class Emission:

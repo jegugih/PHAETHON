@@ -1,5 +1,7 @@
 """ draws from the prior with composition constraints """
 import numpy as np
+
+from ..diagnostics.quantities import calculate_mixing_ratios
 from .sampler import PosteriorSampler
 
 
@@ -24,7 +26,7 @@ def draw_prior(retrieval, n_draws, seed=None):
             # Keep a draw only if both compositions are physical.
             accepted = np.ones(size, dtype=bool)
             for planet in atmospheres:
-                accepted &= retrieval._calculate_mixing_ratios(chunk, planet)[2]
+                accepted &= calculate_mixing_ratios(retrieval, chunk, planet)[2]
             chunk = {name: values[accepted] for name, values in chunk.items()}
         if not len(next(iter(chunk.values()))):
             rejected += size

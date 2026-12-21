@@ -5,9 +5,9 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
-from .. import species
 from .equilibrium import normalize_profiles
 from .networks import ElementAbundances, get_network
+from .species import get_fastchem_name
 
 
 BUDGET_RTOL = 1.e-8
@@ -63,7 +63,7 @@ class _Network:
         self.elements = ElementAbundances(base)
         symbols = {}
         for gas in gases:
-            symbol = species.sdb.species_lib[gas].fc_name
+            symbol = get_fastchem_name(gas)
             if symbol not in base.index:
                 symbol = FASTCHEM_ALIASES.get(symbol, symbol)
             if symbol not in base.index and gas not in free:

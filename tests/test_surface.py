@@ -7,8 +7,8 @@ import numpy as np
 import heliosret as hr
 from heliosret.engines.atmosphere import Forward
 from heliosret.io.archive import claim_checkpoints
-from heliosret.parameters import make_label
-from heliosret.retrieval import make_retrieval
+from heliosret.parameters.definitions import make_label
+from heliosret.io.descriptions import make_retrieval
 from tests.test_multiplanet import PlanetFixture
 
 
@@ -70,8 +70,9 @@ class SurfaceTests(PlanetFixture):
 
     def test_previous_names_and_saved_fits(self):
         model = hr.BareRock(**self.opts, A_s=.1, albedo_cutoff_um=3.5)
-        self.assertEqual(model.values["A_s"], model.get_value("A_sw"))
-        self.assertEqual(model.albedo_cutoff_um, model.sw_cutoff_um)
+        self.assertNotIn("A_s", model.values)
+        self.assertEqual(model.values["A_sw"], .1)
+        self.assertEqual(model.sw_cutoff_um, 3.5)
         self.assertEqual(model.copy(A_sw=.3, sw_cutoff_um=4.).get_value("A_s"), .3)
         self.assertEqual(make_label("A_s"), make_label("A_sw"))
         with hr.Retrieval(model, self.eclipse) as fit:

@@ -24,13 +24,13 @@ def calculate_mixing_ratios(retrieval, parameters, planet=None):
 
 def calculate_quantities(retrieval, parameters):
     """ derives partial pressures [bar], mixing ratios and mean molar masses [g/mol] by planet """
-    from .. import species
+    from ..chemistry import species
     quantities = {name: np.asarray(values, float) for name, values in parameters.items()}
     for planet in retrieval.list_planets():
         # Equilibrium mixing ratios depend on the solved pressure profile.
         if not planet.has_uniform_composition:
             continue
-        fractions, pressure, _ = retrieval._calculate_mixing_ratios(parameters, planet)
+        fractions, pressure, _ = calculate_mixing_ratios(retrieval, parameters, planet)
         floored = np.maximum(fractions, MIN_MIXING_RATIO)
         for column, gas in enumerate(planet.model.gases):
             quantities.setdefault(planet.make_name("log_p_" + gas), np.log10(floored[:, column] * pressure))

@@ -3,8 +3,8 @@ from copy import copy
 
 import numpy as np
 
-from .resources import close_forward, register_forward
 from ..parameters.planetary import DEFAULT_NAMES, ParameterMap
+from .resources import close_forward, register_forward
 
 
 def make_multiplanet_forward(retrieval, data):
@@ -56,9 +56,6 @@ class MultiplanetForward:
         self.prefixes, self.fixed = prefixes, dict(fixed)
         self.routes = ParameterMap(prefixes)
         self.primary, self.companion = self.engines
-
-    def __getattr__(self, name):
-        return getattr(self.primary, name)
 
     def __call__(self, theta, keep=False):
         """ returns a combined prediction, rejecting the sample if either planet fails """

@@ -1,5 +1,6 @@
 """Posterior eclipse and transit bands with observations, throughputs and intervals."""
 import numpy as np
+
 from .common import (
     BAND_ALPHA, DATA_COLOR, GRID_COLOR, NOTE_COLOR, PERCENTILES, RUN_COLORS, calculate_quantiles, make_list,
     save_figure, style_axes,

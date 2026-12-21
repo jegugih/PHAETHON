@@ -1,4 +1,4 @@
-""" checks engine isolation, numerical failures, sampling and legacy import paths """
+""" checks engine isolation, numerical failures, sampling and packaged model inputs """
 from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -9,7 +9,7 @@ import numpy as np
 import heliosret as hr
 from heliosret.engines.atmosphere import Forward
 from heliosret.engines.errors import ModelFailure
-from heliosret.engines.radiation import get_stellar_grid, read_star_flux
+from heliosret.io.stellar import get_stellar_grid, read_star_flux
 from heliosret.engines.resources import TransmissionBackend, make_backend_key
 from tests.test_multiplanet import PlanetFixture
 
@@ -104,10 +104,10 @@ class BatchTests(PlanetFixture):
     def test_eclipse_and_transit_with_asymmetric_noise(self):
         eclipse = hr.Dataset.from_bins("eclipse", [3., 4.], [4., 5.], [5., 10.], [[2., 3.], [3., 5.]])
         theta = dict(Rp_Rs=np.linspace(.08, .1, 6), T_eff=np.linspace(4750., 5200., 6),
-                     A_s=np.linspace(.1, .5, 6), a_Rs=np.linspace(18., 22., 6),
+                     A_sw=np.linspace(.1, .5, 6), a_Rs=np.linspace(18., 22., 6),
                      offset_b=np.arange(6.), jitter_eclipse=np.linspace(0., 10., 6))
         for dayside, cutoff in (("uniform", None), ("rings", 4.5)):
-            model = hr.BareRock(**self.opts, dayside=dayside, albedo_cutoff_um=cutoff, band_table=(10., 2000., 5.))
+            model = hr.BareRock(**self.opts, dayside=dayside, sw_cutoff_um=cutoff, band_table=(10., 2000., 5.))
             with hr.Retrieval(model, [self.b, eclipse]) as fit:
                 if dayside == "rings":
                     theta["f_beam"] = np.linspace(0., 1., 6)
@@ -131,22 +131,25 @@ class BatchTests(PlanetFixture):
 
 
 class ImportTests(PlanetFixture):
-    def test_public_and_historical_paths(self):
-        from heliosret import equilibrium, forward, heat_capacity, models, planets, posterior, retrieval, reweighting, tuning
-        from heliosret.chemistry import equilibrium as chemistry, heat_capacity as capacity
-        from heliosret.diagnostics.predictions import extract_draw
-        from heliosret.inference import reweighting as weights, tuning as settings
+    def test_packaged_model_inputs(self):
+        from pathlib import Path
+        from heliosret.chemistry import heat_capacity
 
-        self.assertIs(forward.Forward, Forward)
-        self.assertIs(models.Atmosphere, hr.Atmosphere)
-        self.assertIs(models.BareRock, hr.BareRock)
-        self.assertIs(equilibrium.prescribed_profiles, chemistry.prescribed_profiles)
-        self.assertIs(heat_capacity.write_kappa_file, capacity.write_kappa_file)
-        self.assertIs(posterior.extract_draw, extract_draw)
-        self.assertIs(reweighting.load_reweighting, weights.load_reweighting)
-        self.assertIs(tuning.tune_settings, settings.tune_settings)
-        self.assertIs(tuning.run_reweighting, posterior.run_reweighting)
-        self.assertIs(retrieval.PlanetParameters, planets.PlanetParameters)
-        self.assertIs(retrieval.split_parameters, planets.split_parameters)
         self.assertIn("H2", heat_capacity.list_gases())
-        self.assertTrue(self.make_atmosphere().param_file.endswith("param_retrieval.dat"))
+        self.assertTrue(Path(self.make_atmosphere().param_file).is_file())
+
+    def test_import_without_external_engines(self):
+        import os
+        import subprocess
+        import sys
+
+        # A fresh interpreter must load the public API without CUDA, FastChem or the external solver.
+        check = """import sys
+import heliosret as hr
+assert not {'pycuda', 'pyfastchem', 'helios_api', 'helios_transmission'} & sys.modules.keys()
+data = hr.Dataset.from_bins('transit', [3.], [4.], [400.], [10.])
+with hr.Retrieval(hr.BareRock(Rp_Rs=.02), data) as fit:
+    assert abs(fit.calculate_model({}).transit[0] - 400.) < 1.e-10
+"""
+        env = dict(os.environ, HELIOS_DIR=str(self.folder / "absent"))
+        subprocess.run([sys.executable, "-c", check], env=env, check=True)

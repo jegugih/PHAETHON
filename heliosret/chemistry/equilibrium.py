@@ -1,8 +1,8 @@
 """FastChem settings for coupled HELIOS columns and prescribed temperature profiles."""
 import numpy as np
 
-from .. import species
 from .networks import get_solver
+from .species import get_fastchem_name
 
 
 def chemistry_settings(settings, gases, profile):
@@ -62,7 +62,7 @@ def prescribed_profiles(gases, options, temperature, pressure_bar, overrides):
     for gas in gases:
         if gas in overrides:
             continue
-        symbol = species.sdb.species_lib[gas].fc_name
+        symbol = get_fastchem_name(gas)
         if symbol not in solver.index:
             symbol = FASTCHEM_ALIASES.get(symbol, symbol)
         if symbol not in solver.index:

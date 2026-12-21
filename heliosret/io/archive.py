@@ -1,4 +1,4 @@
-"""Checkpoint compatibility and the public posterior NPZ format."""
+""" saves and restores posterior samples and checks checkpoint ownership """
 import json
 import os
 
@@ -69,3 +69,40 @@ def save_samples(parameters, log_prior_acceptance, sampler, path, config=None, d
              wall_time=getattr(sampler, "wall_time", np.nan),
              priors=json.dumps(parameters, default=convert_to_json),
              config=json.dumps(config or {}, default=str), **arrays)
+
+
+def load_posterior(path, retrieval=None):
+    """ returns the Posterior of a run: path is the one given to Retrieval.run (or its <path>_posterior.npz).
+    retrieval: the Retrieval that was run; default: rebuilt from the description saved with the run """
+    from ..inference.priors import convert_to_prior
+    from ..inference.reweighting import load_reweighting
+    from ..inference.tuning import read_tuning
+    from ..posterior import Posterior
+    from .descriptions import make_retrieval
+
+    file_path = path if path.endswith(".npz") else path + "_posterior.npz"
+    path = file_path[:-len("_posterior.npz")] if file_path.endswith("_posterior.npz") else file_path[:-len(".npz")]
+    with np.load(file_path) as saved:
+        names = [str(name) for name in saved["names"]]
+        description = json.loads(str(saved["description"])) if "description" in saved.files else None
+        if retrieval is None and description is not None:
+            retrieval = make_retrieval(description)
+        priors = {name: convert_to_prior(prior) for name, prior in json.loads(str(saved["priors"])).items()}
+        config = json.loads(str(saved["config"])) if "config" in saved.files else {}
+        posterior = Posterior(
+            names, np.array([saved["param_" + name] for name in names]).T, saved["log_w"], saved["log_l"], saved["log_z"],
+            {key[len("blob_"):]: saved[key] for key in saved.files if key.startswith("blob_")}, priors,
+            float(saved["n_like"]), float(saved["n_eff"]), float(saved["wall_time"]), retrieval, path, config)
+    # the tuning of this set-up, and a validation of these samples
+    tuning = read_tuning(path)
+    if tuning is not None and description is not None and tuning["tuned_setup"] == description:
+        posterior.tuning = tuning
+    if os.path.exists(path + "_validation.npz"):
+        validation = load_reweighting(path + "_validation.npz")
+        if (validation.names == posterior.names and float(validation.log_z) == posterior.log_z
+                and validation.indices.size and validation.indices.min() >= 0
+                and validation.indices.max() < len(posterior.theta)
+                and np.array_equal(validation.theta, posterior.theta[validation.indices])
+                and np.array_equal(validation.log_l, posterior.log_l[validation.indices])):
+            posterior.validation = validation
+    return posterior

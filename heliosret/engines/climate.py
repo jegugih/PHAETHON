@@ -1,12 +1,13 @@
 """ hydrostatic parameters, chemistry and radiative-convective equilibrium """
 import numpy as np
-from .. import species
-from ..chemistry import heat_capacity
-from ..warm_start import convert_run_options_to_vector
+
+from ..chemistry import heat_capacity, species
 from ..parameters.composition import X_MIN, clr_fractions, composition_columns
 from ..parameters.resolution import calculate_orbit
 from ..parameters.surface import get_surface_value
-from .radiation import AU_M, CHI_DEFAULT, G_CGS, KAPPA, K_F_DEFAULT, M_EARTH_G, R_JUP_M, koll_k
+from .constants import AU_M, G_CGS, M_EARTH_G, R_JUP_M
+from .redistribution import CHI_DEFAULT, K_F_DEFAULT, koll_k
+from .warm_start import convert_run_options_to_vector
 
 
 class ClimateColumn:
@@ -75,7 +76,7 @@ class ClimateColumn:
             heat_capacity.write_kappa_file(self.kappa_path, x)
             return dict(kappa_value="file", kappa_file_path=self.kappa_path)
         if self.kappa == "constant":
-            return dict(kappa_value=1.0 / sum(v / KAPPA[g] for g, v in x.items()))
+            return dict(kappa_value=1.0 / sum(v / heat_capacity.KAPPA[g] for g, v in x.items()))
         return dict(kappa_value=float(self.kappa))
 
     def make_run_options(self, theta):

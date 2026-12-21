@@ -80,11 +80,10 @@ class Dataset(BandProjection):
     def from_description(cls, description):
         """ returns the Dataset of a description (get_description) """
         if "covariance_ppm2" in description:
-            from .covariance import JointTransit, MultiplanetTransit
-            constructor = JointTransit if description.get("legacy_depth") else MultiplanetTransit
-            return constructor(Dataset.from_description(description["primary"]),
-                               Dataset.from_description(description["companion"]),
-                               description["covariance_ppm2"], description.get("baseline_sigma_ppm"))
+            from .covariance import MultiplanetTransit
+            return MultiplanetTransit(Dataset.from_description(description["primary"]),
+                                      Dataset.from_description(description["companion"]),
+                                      description["covariance_ppm2"], description.get("baseline_sigma_ppm"))
         bands = [Band(band["lo"], band["hi"], band["curve"], band["name"]) for band in description["bands"]]
         return cls(description["kind"], bands, description["depth"], [description["err_lo"], description["err_hi"]],
                    description["name"], description["groups"])
@@ -115,3 +114,12 @@ class Dataset(BandProjection):
         normalization = np.sum(np.log(np.sqrt(2 * np.pi) * width), axis=-1)
         loglike = -0.5 * np.sum(residual ** 2, axis=-1) - normalization
         return float(loglike) if np.ndim(loglike) == 0 else loglike
+
+
+def make_band_dataset(kind, bands):
+    """ returns the Dataset a spectrum is computed for: bands itself if a Dataset, one band over a (lower, upper)
+    range [um], None for None """
+    if bands is None or isinstance(bands, Dataset):
+        return bands
+    lower, upper = bands
+    return Dataset.from_bins(kind, [lower], [upper], [0.0], [1.0], name="{}-{} um".format(lower, upper))

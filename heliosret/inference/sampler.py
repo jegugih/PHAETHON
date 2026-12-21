@@ -2,11 +2,11 @@
 import time
 import numpy as np
 
-from ..io.archive import save_samples
-from ..engines.errors import NUMERICAL_ERRORS
-from .priors import make_distribution
-from .likelihood import accepts_climate, calculate_observation_terms, data_loglike
 from ..engines.bare_rock import BareRockForward
+from ..engines.errors import NUMERICAL_ERRORS
+from ..io.archive import save_samples
+from .likelihood import accepts_climate, calculate_observation_terms, data_loglike
+from .priors import make_distribution
 
 
 MAX_BATCH = 64                  # bound temporary ring and wavelength arrays per CPU batch

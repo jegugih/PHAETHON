@@ -1,7 +1,7 @@
 """ numerical settings chosen before a retrieval (Retrieval.tune): the cheapest of candidate vertical grids and radiative
 criteria with which the finished retrieval would still reweight to the reference model (Retrieval.make_reference) at a
 target efficiency. L_ref: the reference model's likelihood; L_c: a candidate's; ESS / N: the effective sample size per
-draw of an importance sampling (heliosret.reweighting).
+draw of an importance sampling (heliosret.inference.reweighting).
 1. The pilot: a short nautilus run with the first candidate, <path>_pilot.
 2. The reference model at n_draws equal-weight draws of the pilot's posterior, which reweights them to the reference
    posterior (<path>_pilot_reweighted.npz).

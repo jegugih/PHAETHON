@@ -3,11 +3,15 @@ import h5py
 import numpy as np
 import os
 import time
-from .band_table import BandTable
-from .prediction import Model
+
+from ..io.stellar import get_stellar_grid
 from ..parameters.resolution import calculate_orbit
 from ..parameters.surface import check_cutoff, get_surface_value, resolve_surface_values
-from .radiation import F_DAYSIDE, SIGMA_CGS, PlanckGrid, planck_ratio, get_stellar_grid
+from .band_table import BandTable
+from .constants import SIGMA_CGS
+from .prediction import Model
+from .radiation import PlanckGrid, planck_ratio
+from .redistribution import F_DAYSIDE
 
 
 MIN_THERMAL_WAVELENGTH = 0.1              # usual lower limit of the thermal integral [um]
@@ -51,7 +55,7 @@ class BareRockForward:
     needs scaling) """
 
     def __init__(self, star, temperature_star, eclipse, scaling=None, f=F_DAYSIDE, fixed=None, sw_cutoff_um=None,
-                 n_rings=None, transit=None, *, albedo_cutoff_um=None):
+                 n_rings=None, transit=None):
         self.eclipse, self.transit, self.fixed = eclipse, transit, dict(fixed or {})
         # A geometric transit does not use the disk quadrature or the stellar spectrum.
         if star is None:
@@ -60,10 +64,6 @@ class BareRockForward:
             return
 
         self.T_star, self.f = float(temperature_star), f
-        if albedo_cutoff_um is not None:
-            if sw_cutoff_um is not None:
-                raise ValueError("give only one of sw_cutoff_um and albedo_cutoff_um")
-            sw_cutoff_um = albedo_cutoff_um
         check_cutoff(sw_cutoff_um)
         self.cutoff = sw_cutoff_um
         if self.cutoff is not None and scaling is None:

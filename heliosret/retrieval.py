@@ -1,29 +1,26 @@
-""" Retrievals. Retrieval: a model (heliosret.models), data and priors, sampled with nautilus into a Posterior.
+""" Retrievals. Retrieval: a model, data and priors, sampled with nautilus into a Posterior.
 PosteriorSampler: the engine under it (priors, the Gaussian likelihood of a forward engine, the nautilus run and its
 saving). Priors: ("uniform", lo, hi), ("normal", mu, sd), ("truncnorm", mu, sd, lo, hi), ("beta", a, b), ("histogram",
 counts, bin edges), ("scipy", name, args, keywords) for a scipy.stats distribution. """
 import numpy as np
 
-from .inference.priors import convert_to_prior, format_prior, make_distribution
-from .inference.sampler import BATCH_PER_PROCESS, PosteriorSampler
-from .inference.workers import HeliosPool, _set_up_worker, _calculate_worker_loglike
-from .io.archive import claim_checkpoints, convert_to_json
-from .io.legacy import LEGACY_DEPTH, LegacyTransit
-from .data import Dataset, MultiplanetTransit, JointTransit
 from .diagnostics import quantities
-from .inference import execution, draws
-from .inference.execution import N_LIVE
-from .inference.draws import PRIOR_CHUNK
-from .diagnostics.quantities import MIN_MIXING_RATIO
 from .engines.multiplanet import make_multiplanet_forward
+from .engines.resources import close_forward
+from .inference import draws, execution
+from .inference.execution import N_LIVE
+from .inference.likelihood import accepts_climate, calculate_observation_terms
+from .inference.priors import format_prior, make_distribution
+from .inference.sampler import PosteriorSampler
+from .io.legacy import LegacyTransit
+from .models.configuration import REFERENCE_NONCONVERGED
+from .observations.covariance import MultiplanetTransit
+from .observations.dataset import Dataset
+from .parameters.definitions import describe_parameter
 from .parameters.planetary import PlanetSystem
 from .parameters.priors import RetrievalPriors
-from .parameters import describe_parameter
 from .parameters.surface import get_surface_name
 
-# Older callers also import parameter helpers from this module.
-from .parameters import ALTERNATIVES, COMPOSITIONS, list_composition_parameters
-from .parameters.planetary import DATA_PREFIXES, DEFAULT_NAMES, PlanetParameters, make_prefixes, split_parameters
 
 NONCONVERGED = 1e-3             # dayside runs that stop above the criterion count up to this final residual
 
@@ -34,7 +31,7 @@ class Retrieval(RetrievalPriors):
 
     def __init__(self, model=None, data=None, nonconverged=NONCONVERGED, companion=None, planet_names=None,
                  *, models=None, eclipse_planet=None):
-        """ model: an Atmosphere or a BareRock (heliosret.models); data: a Dataset or several, eclipse and transit
+        """ model: an Atmosphere or a BareRock; data: a Dataset or several, eclipse and transit
         (add_data adds more). MultiplanetTransit requires a second model, companion.
         For example, planet_names=("inner", "outer") uses inner_Rp_Rs and outer_Rp_Rs instead of
         Rp_Rs and c_Rp_Rs. Either planet can be an Atmosphere or a BareRock. Alternatively,
@@ -89,12 +86,9 @@ class Retrieval(RetrievalPriors):
 
     # ------------------------------------------------------------------ data
     def add_data(self, dataset):
-        """ adds a Dataset (heliosret.data): eclipse or transit depths in bands """
+        """ adds measured transit or eclipse depths in observing bands """
         if not isinstance(dataset, Dataset):
             raise TypeError("data are Datasets (Dataset.from_file, from_bins, from_photometry)")
-        # Earlier scripts explicitly requested the legacy depth coordinate via JointTransit.
-        if isinstance(dataset, JointTransit) and self.companion is None:
-            self.system.models.append(LegacyTransit())
         self.datasets.append(dataset)
         self._drop_engine()
 
@@ -213,10 +207,6 @@ class Retrieval(RetrievalPriors):
         return self.get_summary()
 
     # ------------------------------------------------------------------ derived quantities and the prior
-    def _calculate_mixing_ratios(self, parameters, planet=None):
-        """ returns mixing ratios, surface pressures [bar] and the accepted draws for one planet """
-        return quantities.calculate_mixing_ratios(self, parameters, planet)
-
     def calculate_quantities(self, parameters):
         """ derives partial pressures [bar], mixing ratios and mean molar masses [g/mol] by planet """
         return quantities.calculate_quantities(self, parameters)
@@ -237,7 +227,6 @@ class Retrieval(RetrievalPriors):
 
     def _drop_engine(self):
         """ closes the engine of a set-up whose data or composition changed """
-        from .engines.resources import close_forward
         if self._forward is not None:
             close_forward(self._forward)
         for engine in self._planet_forwards.values():
@@ -266,7 +255,7 @@ class Retrieval(RetrievalPriors):
 
     @property
     def forward(self):
-        """ the forward engine of this set-up (heliosret.forward), built at its first use """
+        """ the forward engine of this set-up, built at its first use """
         if self._forward is None:
             transit = self.transit
             if isinstance(transit, MultiplanetTransit):
@@ -306,7 +295,6 @@ class Retrieval(RetrievalPriors):
 
     def calculate_loglike_terms(self, theta):
         """ returns the individual log likelihoods or a rejection at an invalid model point """
-        from .inference.likelihood import accepts_climate, calculate_observation_terms
         prediction = self.forward(theta)
         if not accepts_climate(prediction, self.nonconverged):
             return {"climate": -np.inf}
@@ -348,9 +336,8 @@ class Retrieval(RetrievalPriors):
     def make_reference(self, **changes):
         """ returns the copy on the reference model (Atmosphere.make_reference: HELIOS's standard settings and the
         eclipse from an opacity-sampling pass; changes: other arguments of it), where runs that stop above the
-        criterion count up to models.REFERENCE_NONCONVERGED. A tabulated bare rock uses direct quadrature.
+        criterion count up to REFERENCE_NONCONVERGED. A tabulated bare rock uses direct quadrature.
         A direct bare rock has no reference """
-        from .models import REFERENCE_NONCONVERGED
         references = [body.make_reference(**changes) if body.gases else body.make_reference()
                       for body in self.system.models]
         if all(reference is None for reference in references):
@@ -361,7 +348,7 @@ class Retrieval(RetrievalPriors):
 
     def tune(self, path, resume=True, verbose=True, **options):
         """ chooses the vertical grid and radiative criterion of the dayside runs before a retrieval, and puts this
-        retrieval on the model with them (heliosret.tuning): the candidate margin places after the cheapest with
+        retrieval on the model with them (heliosret.inference.tuning): the candidate margin places after the cheapest with
         which the finished retrieval would reweight to the reference model at ESS / N >= target, forecast from a
         pilot run. Returns
         the tuning (a dict: the candidates tested and the chosen one; tuning.format_tuning gives its table), None
@@ -388,22 +375,10 @@ class Retrieval(RetrievalPriors):
         return execution.run(
             self, path, n_live, seed, n_processes, resume, verbose, config, tune, validate, **run_options)
 
-    def _claim_checkpoints(self, path, description, resume):
-        claim_checkpoints(path, description, resume)
-
-    def _try_forward(self, verbose):
-        """ runs the forward model once, at the prior medians: a set-up error ends the run here; a model that fails
-        there for another reason is only reported. The call leaves the warm starts as they were, so the run that
-        follows does not depend on it """
-        return execution.try_forward(self, verbose)
-
     # ------------------------------------------------------------------ copies and descriptions
     def get_description(self):
         """ returns the set-up as a dict of numbers, strings and lists (make_retrieval reads it) """
-        # Complete run descriptions already identify legacy fits by their depth prior or value.
         data = [dataset.get_description() for dataset in self.datasets]
-        for description in data:
-            description.pop("legacy_depth", None)
         return dict(model=self.model.get_description(), data=data,
                     priors={name: list(prior) for name, prior in self.priors.items()}, values=dict(self.values),
                     composition=self.composition, nonconverged=self.nonconverged,
@@ -436,26 +411,3 @@ class Retrieval(RetrievalPriors):
     def close(self):
         """ frees the GPU memory of the engine """
         self._drop_engine()
-
-
-def make_retrieval(description):
-    """ returns the Retrieval of a description (Retrieval.get_description) """
-    from .models import make_model
-    companion = make_model(description["companion"]) if "companion" in description else None
-    if companion is None and (LEGACY_DEPTH in description["priors"] or LEGACY_DEPTH in description["values"]):
-        companion = LegacyTransit()
-    retrieval = Retrieval(make_model(description["model"]),
-                          [Dataset.from_description(dataset) for dataset in description["data"]],
-                          description["nonconverged"],
-                          companion=companion, planet_names=description.get("planet_names"),
-                          eclipse_planet=description.get("eclipse_planet"))
-    retrieval.priors = {name: convert_to_prior(prior) for name, prior in description["priors"].items()}
-    retrieval.values = dict(description["values"])
-    retrieval.composition = description["composition"]
-    retrieval.companion_composition = description.get("companion_composition")
-    return retrieval
-
-
-def make_sampler(description):
-    """ returns the PosteriorSampler of a Retrieval description (the builder of HeliosPool workers) """
-    return make_retrieval(description).sampler

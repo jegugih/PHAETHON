@@ -14,4 +14,5 @@ dependencies = ["numpy", "scipy", "h5py", "matplotlib", "corner", "nautilus-samp
 include = ["heliosret", "heliosret.*"]
 
 [tool.setuptools.package-data]
-heliosret = ["heat_capacities.dat", "param_retrieval.dat"]
+"heliosret.chemistry" = ["heat_capacities.dat"]
+"heliosret.models" = ["param_retrieval.dat"]

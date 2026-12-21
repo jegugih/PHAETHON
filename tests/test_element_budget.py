@@ -8,8 +8,8 @@ import unittest
 
 import numpy as np
 
-from heliosret import HELIOS_DIR
-from heliosret.equilibrium import chemistry_settings, equilibrium_options, prescribed_profiles
+from heliosret.io.paths import HELIOS_DIR
+from heliosret.chemistry.equilibrium import chemistry_settings, equilibrium_options, prescribed_profiles
 
 
 class Options(unittest.TestCase):

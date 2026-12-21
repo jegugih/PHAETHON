@@ -1,6 +1,8 @@
 """ bare surface and geometric transit model configuration """
-from ..stellar import convert_to_stored_path, find_finest_star_dataset
-from .configuration import N_RINGS, SPECTRUM_GRIDS, F_DAYSIDE
+from ..engines.redistribution import F_DAYSIDE
+from ..io.paths import convert_to_stored_path
+from ..io.stellar import find_finest_star_dataset
+from .configuration import N_RINGS, SPECTRUM_GRIDS
 from .planet import Planet
 
 
@@ -85,7 +87,7 @@ class BareRock(Planet):
         return self.copy(**dict(changes, band_table=None))
 
     def make_forward(self, eclipse=None, transit=None, composition=None, fill=None, clr_x_min=None, fixed=None):
-        """ returns the engine (heliosret.forward.BareRockForward) for eclipse and transit Datasets; fixed: the fixed
+        """ returns the engine (heliosret.engines.bare_rock.BareRockForward) for eclipse and transit Datasets; fixed: the fixed
         parameters, in place of the model's values """
         from ..engines.bare_rock import BareRockForward
         if self.transit_only:

@@ -3,7 +3,7 @@ import re
 
 import numpy as np
 
-from ..parameters import NUISANCE, list_composition_parameters, make_label
+from ..parameters.definitions import NUISANCE, list_composition_parameters, make_label
 from .common import (
     BAND_ALPHA, PERCENTILES, PRIOR_COLOR, RUN_COLORS, calculate_quantiles, make_list, save_figure, style_axes,
 )

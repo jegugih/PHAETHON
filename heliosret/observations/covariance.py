@@ -111,11 +111,3 @@ class MultiplanetTransit(Dataset):
                           + 2 * np.log(widths).sum() - np.linalg.slogdet(active_cov)[1])
         chi2, det = self._quadratic(model_ppm, jitter_ppm)
         return -0.5 * (chi2 + correction + np.log(det).sum(axis=-1) + len(self) * np.log(2 * np.pi))
-
-
-class JointTransit(MultiplanetTransit):
-    """ accepts the earlier depth coordinate when constructing a legacy retrieval """
-
-    def get_description(self):
-        """ retains the legacy constructor when serializing a dataset on its own """
-        return dict(super().get_description(), legacy_depth=True)

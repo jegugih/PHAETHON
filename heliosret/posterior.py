@@ -1,22 +1,18 @@
 """ the posterior of a retrieval: weighted samples, the evidence and the model's outputs at the samples (the band
 depths, T_surface, f), with summaries, derived quantities, the spectra and profiles of posterior draws, and the plots.
 Retrieval.run() returns one; load_posterior reads one from the files of a run. """
-import os
 import json
 import hashlib
 import numpy as np
 
-from .parameters import describe_parameter
-from .retrieval import make_retrieval, format_prior, convert_to_prior
-from .inference.reweighting import (
-    calculate_weighted_quantiles, draw_posterior_indices, load_reweighting, make_reweighting_key, run_reweighting,
-)
-from .inference.tuning import read_tuning, format_changes
-
 from .diagnostics import predictions, residuals, validation
-from .diagnostics.predictions import N_DRAWS, REPORT_EVERY, extract_draw
 from .diagnostics.residuals import INTERVAL
 from .diagnostics.validation import N_VALIDATION
+from .inference.priors import format_prior
+from .inference.reweighting import calculate_weighted_quantiles
+from .inference.tuning import format_changes
+from .parameters.definitions import describe_parameter
+
 
 DERIVED_BLOBS = ("T_surface", "f")      # model outputs shown as derived quantities
 
@@ -97,7 +93,7 @@ class Posterior:
 
     def get_datasets(self, kind):
         """ returns the eclipse or transit Datasets of the retrieval, in the order of the model band depths """
-        from .data import MultiplanetTransit
+        from .observations.covariance import MultiplanetTransit
         datasets = []
         for dataset in (() if self.retrieval is None else self.retrieval.datasets):
             if dataset.kind == kind:
@@ -197,7 +193,7 @@ class Posterior:
 
     # ------------------------------------------------------------------ validation against the reference model
     def validate(self, n_draws=N_VALIDATION, seed=1, reference=None, verbose=True):
-        """ importance sampling of the posterior to the reference model (heliosret.reweighting): the reference at
+        """ importance sampling of the posterior to the reference model (heliosret.inference.reweighting): the reference at
         n_draws equal-weight draws gives the evidence ln Z_ref and the weights of the draws for the reference
         posterior, with ESS / N and k_hat telling whether the retrieval's settings were good enough. Returns the
         Reweighting (get_summary, weights, log_z_reference, calculate_quantiles), kept as validation and in
@@ -205,7 +201,7 @@ class Posterior:
         there is no further reference. Written to <path>_validation.npz and read from there for the same draws
         and reference; an interrupted validation continues. reference: a Retrieval, or a dict of changes of the
         reference model (Retrieval.make_reference), e.g. dict(sampling_opacity_dir=...); default: that model """
-        return validation.validate(self, load_reweighting, n_draws, seed, reference, verbose)
+        return validation.validate(self, n_draws, seed, reference, verbose)
 
     # ------------------------------------------------------------------ spectra and profiles of posterior draws
     def calculate_draws(self, n_draws=None, seed=0, verbose=True, *, planet=None):
@@ -219,49 +215,18 @@ class Posterior:
         bands, spectra and profiles. By default both sets of bands accompany the primary's profiles. """
         return predictions.calculate_draws(self, n_draws, seed, verbose, planet=planet)
 
-    # ------------------------------------------------------------------ plots (heliosret.plot)
+    # ------------------------------------------------------------------ plots
     def plot_corner(self, path=None, **options):
-        """ draws the corner plot of the posterior (heliosret.plot.plot_corner); returns the figure """
-        from .plot import plot_corner
+        """ draws the corner plot of the posterior and returns the figure """
+        from .plotting.corner import plot_corner
         return plot_corner(self, path=path, **options)
 
     def plot_spectra(self, path=None, **options):
-        """ draws the posterior model against the data (heliosret.plot.plot_spectra); returns the figure """
-        from .plot import plot_spectra
+        """ draws the posterior model against the data and returns the figure """
+        from .plotting.spectra import plot_spectra
         return plot_spectra(self, path=path, **options)
 
     def plot_profiles(self, path=None, **options):
-        """ draws the T-P profiles of posterior draws (heliosret.plot.plot_profiles); returns the figure """
-        from .plot import plot_profiles
+        """ draws the T-P profiles of posterior draws and returns the figure """
+        from .plotting.profiles import plot_profiles
         return plot_profiles(self, path=path, **options)
-
-
-def load_posterior(path, retrieval=None):
-    """ returns the Posterior of a run: path is the one given to Retrieval.run (or its <path>_posterior.npz).
-    retrieval: the Retrieval that was run; default: rebuilt from the description saved with the run """
-    file_path = path if path.endswith(".npz") else path + "_posterior.npz"
-    path = file_path[:-len("_posterior.npz")] if file_path.endswith("_posterior.npz") else file_path[:-len(".npz")]
-    with np.load(file_path) as saved:
-        names = [str(name) for name in saved["names"]]
-        description = json.loads(str(saved["description"])) if "description" in saved.files else None
-        if retrieval is None and description is not None:
-            retrieval = make_retrieval(description)
-        priors = {name: convert_to_prior(prior) for name, prior in json.loads(str(saved["priors"])).items()}
-        config = json.loads(str(saved["config"])) if "config" in saved.files else {}
-        posterior = Posterior(
-            names, np.array([saved["param_" + name] for name in names]).T, saved["log_w"], saved["log_l"], saved["log_z"],
-            {key[len("blob_"):]: saved[key] for key in saved.files if key.startswith("blob_")}, priors,
-            float(saved["n_like"]), float(saved["n_eff"]), float(saved["wall_time"]), retrieval, path, config)
-    # the tuning of this set-up, and a validation of these samples
-    tuning = read_tuning(path)
-    if tuning is not None and description is not None and tuning["tuned_setup"] == description:
-        posterior.tuning = tuning
-    if os.path.exists(path + "_validation.npz"):
-        validation = load_reweighting(path + "_validation.npz")
-        if (validation.names == posterior.names and float(validation.log_z) == posterior.log_z
-                and validation.indices.size and validation.indices.min() >= 0
-                and validation.indices.max() < len(posterior.theta)
-                and np.array_equal(validation.theta, posterior.theta[validation.indices])
-                and np.array_equal(validation.log_l, posterior.log_l[validation.indices])):
-            posterior.validation = validation
-    return posterior

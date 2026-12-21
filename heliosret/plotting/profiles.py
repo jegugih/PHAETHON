@@ -1,5 +1,6 @@
 """Temperature and convective layers of individual columns and posterior draws."""
 import numpy as np
+
 from .common import GRID_COLOR, RUN_COLORS, make_list, save_figure, style_axes
 
 # profiles

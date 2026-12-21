@@ -1,1 +1,1 @@
-"""Posterior plotting functions, imported publicly through heliosret.plot."""
+""" corner plots, spectra and atmospheric profiles """

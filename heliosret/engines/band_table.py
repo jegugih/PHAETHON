@@ -1,7 +1,7 @@
 """Optional temperature interpolation of bare-surface band integrals."""
 import numpy as np
 
-from .radiation import _planck_um
+from .radiation import calculate_planck_radiance
 
 TABLE_ROWS = 128              # temperatures in each temporary block of Planck spectra
 
@@ -34,7 +34,7 @@ class BandTable:
             rows = slice(start, start + TABLE_ROWS)
             temperatures = self.grid[rows]
             with np.errstate(over="ignore"):
-                flux = np.pi * 1e4 * _planck_um(lam[None, :], temperatures[:, None])
+                flux = np.pi * 1e4 * calculate_planck_radiance(lam[None, :], temperatures[:, None])
             self.short[rows] = flux[:, below] @ short
             self.long[rows] = flux[:, ~below] @ long
             if self.fraction is not None:

@@ -1,13 +1,14 @@
 """ posterior validation against a reference calculation """
 import os
 import numpy as np
-from ..inference.reweighting import draw_posterior_indices, make_reweighting_key, run_reweighting
+
+from ..inference.reweighting import draw_posterior_indices, load_reweighting, make_reweighting_key, run_reweighting
 
 
 N_VALIDATION = 300              # posterior draws of validate: ln Z error ~ ((1 - eff) / (eff N))^1/2, eff = ESS / N
 
 
-def validate(posterior, load_reweighting, n_draws=N_VALIDATION, seed=1, reference=None, verbose=True):
+def validate(posterior, n_draws=N_VALIDATION, seed=1, reference=None, verbose=True):
     """ reweights posterior samples against the reference model, reusing matching results """
     if posterior.retrieval is None or posterior.path is None:
         raise ValueError("the validation needs the retrieval and the run's files: load_posterior(path)")

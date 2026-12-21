@@ -5,8 +5,12 @@ import os
 import numpy as np
 from scipy.interpolate import PchipInterpolator
 
+# R / c_p of the pure gases near 300 K (kappa "constant"); mixture: 1 / sum(x_i / kappa_i) (molar heat capacities add)
+KAPPA = {"N2": 0.2857, "O2": 0.2827, "H2": 0.2885, "CO": 0.2857, "CO2": 0.2242, "H2O": 0.2474, "SO2": 0.2085,
+         "CH4": 0.2330, "NH3": 0.2367, "H2S": 0.2431, "O3": 0.2121, "N2O": 0.2154, "He": 0.4, "Ar": 0.4}
+
 R_GAS = 8.314462618             # J K^-1 mol^-1
-TABLE_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "heat_capacities.dat")
+TABLE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "heat_capacities.dat")
 MONATOMIC = ("He", "Ar")        # c_p = 5/2 R
 # the kappa file: HELIOS interpolates on temperatures at equal steps and pressures at equal steps of the logarithm
 FILE_TEMPERATURES = np.arange(100.0, 3000.0 + 1.0, 25.0)        # K; HELIOS holds the end values beyond

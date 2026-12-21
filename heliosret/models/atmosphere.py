@@ -2,16 +2,19 @@
 import os
 import importlib
 import numpy as np
-from ..stellar import resolve_path, convert_to_stored_path, find_star_dataset
+
+from ..engines.constants import R_SUN_CM, R_JUP_CM, AU_CM, G_CGS, M_EARTH_G
+from ..engines.redistribution import CHI_DEFAULT
 from ..engines.resources import register_forward
-from ..parameters import (
+from ..io.paths import convert_to_stored_path, resolve_path
+from ..io.stellar import find_star_dataset
+from ..parameters.definitions import (
     PROFILE_TYPES, COUPLED_LIMBS, AEROSOL_PARAMETERS, CONTAMINATION_PARAMETERS, list_composition_parameters,
     list_profile_parameters,
 )
 from .configuration import (
     SAMPLING_OPACITY_DIR, PARAM_FILE, LAYERS_PER_DECADE, MIN_LAYERS, TOA_RATIO, TOA_PRESSURE_BAR, CRITERION,
-    MAX_ITERATIONS, POST_OPTIONS, POST_RANGE_MARGIN, CHI, R_SUN_CM, R_JUP_CM, AU_CM, REFERENCE, OVERLAP_METHODS,
-    G_CGS, M_EARTH_G, convert_bar_to_helios,
+    MAX_ITERATIONS, POST_OPTIONS, POST_RANGE_MARGIN, REFERENCE, OVERLAP_METHODS, convert_bar_to_helios,
 )
 from .planet import Planet
 
@@ -66,17 +69,17 @@ class Atmosphere(Planet):
                       surface pressure and at most at toa_pressure_bar
         criterion:    radiative equilibrium criterion of the dayside runs
         jacobian_chunk: maximum profiles per GPU launch of the Newton Jacobian. Smaller chunks use less memory.
-        warm_start:   start each dayside run from the nearest earlier one (heliosret.warm_start)
+        warm_start:   start each dayside run from the nearest earlier one (heliosret.engines.warm_start)
         kappa:        R / c_p of the convective layers (c_p the mixture's molar heat capacity): "temperature" (c_p(T)
                       of the NIST-JANAF tables), "constant" (the gases' values near 300 K) or a number
         overlap:      random overlap of the gases' k-distributions in a bin: "average" (the sorted sums of all pairs of
                       g-points averaged over the g-interval of each g-point) or "interpolation" (interpolated at the
                       g-points, HELIOS v3.1 and the runs before 2026-12-16)
         helios, transmission, post_options: further HELIOS options of every run, settings of the transmission
-                      (heliosret.forward.Forward) and HELIOS options of the post-processing pass, over the defaults
+                      (heliosret.engines.atmosphere.Forward) and HELIOS options of the post-processing pass, over the defaults
         forward_class: "module.Class" of a Forward subclass to use as the engine
         gpu_context:  "own": HELIOS's pycuda in its own CUDA context, so that other CUDA libraries in the process keep
-                      the primary one; "primary": all share it (heliosret.gpu); one choice per process
+                      the primary one; "primary": all share it (heliosret.engines.gpu); one choice per process
         values:       other parameter values, e.g. A_sw=0.1, log_chi=-1, log_p_CO2=-2 (list_parameters())
         """
         self.arguments = dict(star=convert_to_stored_path(star), gases=list(gases), R_star=R_star, T_eff=T_eff,
@@ -163,7 +166,7 @@ class Atmosphere(Planet):
         if (M_p is None) == (gravity is None):
             raise ValueError("give the planet mass M_p [M_Earth] or the surface gravity [cm s^-2], one of them")
         self.gravity = None if gravity is None else float(gravity)
-        defaults = {"A_sw": 0.0, "log_chi": float(np.log10(CHI))}
+        defaults = {"A_sw": 0.0, "log_chi": float(np.log10(CHI_DEFAULT))}
         if self.equilibrium is not None:
             defaults.pop("log_chi")
         if self.limb == "free":
@@ -273,7 +276,7 @@ class Atmosphere(Planet):
 
     def make_forward(self, eclipse=None, transit=None, composition=None, fill=None, clr_x_min=None, fixed=None,
                      *, transmission_backend=None):
-        """ returns the engine (heliosret.forward.Forward) for eclipse and transit Datasets. composition, fill,
+        """ returns the engine (heliosret.engines.atmosphere.Forward) for eclipse and transit Datasets. composition, fill,
         clr_x_min: the composition parameters of a Retrieval's prior, in place of the model's; fixed: the fixed
         parameters, in place of the model's values """
         from ..engines.atmosphere import Forward

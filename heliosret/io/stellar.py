@@ -1,27 +1,16 @@
-"""Resolve HELIOS data paths and match HDF5 stellar spectra to opacity grids."""
+""" matches stellar spectra to opacity grids and caches read-only flux arrays """
 import os
+from functools import lru_cache
 
 import h5py
 import numpy as np
 
-from . import HELIOS_DIR
+from .paths import HELIOS_DIR
+from .tables import get_file_version
 
+MAX_STELLAR_GRIDS = 8         # recent stellar datasets kept per process
 STAR_GRID_TOLERANCE = 1e-6      # relative agreement of a star file's wavelengths with an opacity set's
 OPACITY_FILE_ENDINGS = ("_opac_ip_kdistr.h5", "_opac_ip_sampling.h5", "_opac_ip.h5")
-
-
-def resolve_path(path):
-    """ returns the absolute path of a path given as absolute, or relative to the working directory or HELIOS_DIR """
-    path = os.path.expanduser(path)
-    if os.path.isabs(path) or os.path.exists(path):
-        return os.path.abspath(path)
-    return os.path.join(HELIOS_DIR, path)
-
-
-def convert_to_stored_path(path):
-    """ returns a path as a model keeps it: absolute, or relative to HELIOS_DIR if it is found only there """
-    path = os.path.expanduser(path)
-    return os.path.abspath(path) if os.path.isabs(path) or os.path.exists(path) else path
 
 
 def read_opacity_wavelengths(opacity_dir):
@@ -82,3 +71,24 @@ def find_finest_star_dataset(star_file, star_name):
         raise ValueError("no stellar spectrum '{}' with wavelengths in {}; found: {}".format(star_name, star_file,
                                                                                              sorted(spectra)))
     return max(candidates, key=candidates.get)
+
+
+def read_star_flux(path, dataset):
+    """ returns a stellar spectrum of a HELIOS star file (path relative to HELIOS_DIR or absolute) """
+    with h5py.File(os.path.join(HELIOS_DIR, path) if not os.path.isabs(path) else path, "r") as f:
+        return np.asarray(f[dataset][:], float)
+
+
+@lru_cache(maxsize=MAX_STELLAR_GRIDS)
+def _read_stellar_grid(version, dataset, factor):
+    """ loads an immutable array on the stellar file's wavelength grid """
+    values = read_star_flux(version[0], dataset)
+    values *= factor
+    values.setflags(write=False)
+    return values
+
+
+def get_stellar_grid(path, dataset, factor=1.):
+    """ shares stellar data across compatible engines until the input file changes """
+    version = get_file_version(os.path.join(HELIOS_DIR, path))
+    return _read_stellar_grid(version, dataset, factor)
