@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "phaethon-heliosret"
+version = "0.0.0"
+description = "Retrieval wrapper for HELIOS-EOS"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy", "scipy", "h5py", "matplotlib", "corner", "nautilus-sampler>=1.0.6"]
+
+[tool.setuptools.packages.find]
+include = ["heliosret", "heliosret.*"]
+
+[tool.setuptools.package-data]
+heliosret = ["heat_capacities.dat", "param_retrieval.dat"]
