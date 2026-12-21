@@ -13,3 +13,7 @@ output/
 *.h5
 *.npz
 *.log
+
+# Local development notes
+/CHANGELOG.md
+/PHAETHON_refactoring.md
